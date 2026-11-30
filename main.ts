@@ -19,6 +19,17 @@ const source = join(here, 'entry.png');
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 const target = join(outDir, 'entry.png');
 
+// Fail fast on a corrupt or wrong-sized source instead of copying it blind:
+// the gate refuses anything that is not a whole PNG/JPEG at most 1 MiB and
+// 1024 by 1024, so a bad source should stop the run here, loudly.
+const sourceHead = readFileSync(source);
+const sourceDims = pngDims(sourceHead.subarray(0, Math.min(sourceHead.length, 33)));
+if (!sourceDims) throw new Error(`main.ts: ${source} is not a readable PNG`);
+if (sourceHead.length > 1048576) throw new Error(`main.ts: ${source} is ${sourceHead.length} bytes (max 1048576)`);
+if (sourceDims[0] > 1024 || sourceDims[1] > 1024) {
+  throw new Error(`main.ts: ${source} is ${sourceDims[0]}x${sourceDims[1]} (max 1024x1024)`);
+}
+
 mkdirSync(outDir, { recursive: true });
 copyFileSync(source, target);
 
@@ -27,7 +38,7 @@ const sha = (p: string): string => createHash('sha256').update(readFileSync(p)).
 const fromHash = sha(source);
 const toHash = sha(target);
 if (fromHash !== toHash) throw new Error(`main.ts: copy mismatch: ${source} != ${target}`);
-console.log(`main.ts: wrote ${target} (${readFileSync(target).length} bytes, sha256 ${toHash})`);
+console.log(`main.ts: wrote ${target} (${sourceDims[0]}x${sourceDims[1]}, ${readFileSync(target).length} bytes, sha256 ${toHash})`);
 
 // The gate's limits: at most 1 MiB and 1024 by 1024 pixels.
 // The gate, not this program, refuses a picture past them; this check only
